@@ -27,6 +27,9 @@ MSSQL_PASSWORD=your_password
 MSSQL_DATABASE=your_database_name
 MSSQL_ENCRYPT=true
 MSSQL_TRUST_SERVER_CERTIFICATE=false
+MSSQL_AUTH_TYPE=default               # Options: 'default' or 'ntlm' (Windows auth)
+MSSQL_DOMAIN=your_domain             # Only needed for Windows auth (optional)
+MSSQL_READ_ONLY=false                # Set to true to allow only SELECT queries
 ```
 
 ### Multi-Database Mode
@@ -40,6 +43,9 @@ MSSQL_MAINDB_PASSWORD=your_password
 MSSQL_MAINDB_DATABASE=main_db_name
 MSSQL_MAINDB_ENCRYPT=true
 MSSQL_MAINDB_TRUST_SERVER_CERTIFICATE=false
+MSSQL_MAINDB_AUTH_TYPE=default
+MSSQL_MAINDB_DOMAIN=your_domain
+MSSQL_MAINDB_READ_ONLY=false
 
 # Reporting database
 MSSQL_REPORTINGDB_SERVER=your_sql_server_address
@@ -49,6 +55,9 @@ MSSQL_REPORTINGDB_PASSWORD=your_password
 MSSQL_REPORTINGDB_DATABASE=reporting_db_name
 MSSQL_REPORTINGDB_ENCRYPT=true
 MSSQL_REPORTINGDB_TRUST_SERVER_CERTIFICATE=false
+MSSQL_REPORTINGDB_AUTH_TYPE=default
+MSSQL_REPORTINGDB_DOMAIN=your_domain
+MSSQL_REPORTINGDB_READ_ONLY=false
 ```
 
 #### Custom Database Names Example
@@ -79,6 +88,44 @@ The server will automatically detect any database configurations following this 
 
 > **Important:** Configure EITHER the Single-Database OR the Multi-Database variables in your `.env` file - not both. The server detects which mode to use based on the presence of specific variables.
 
+### Windows Authentication
+
+To use Windows authentication (NTLM) instead of SQL Server authentication:
+
+1. Set `MSSQL_AUTH_TYPE=ntlm` (or `MSSQL_<DBNAME>_AUTH_TYPE=ntlm` for multi-database mode)
+2. Do NOT provide `MSSQL_USER` or `MSSQL_PASSWORD`
+3. Optionally set `MSSQL_DOMAIN` for domain authentication
+4. The server will use the Windows credentials of the process running the application
+
+**Example for Single-Database Mode:**
+```ini
+MSSQL_SERVER=your_sql_server_address
+MSSQL_DATABASE=your_database_name
+MSSQL_AUTH_TYPE=ntlm
+MSSQL_DOMAIN=your_domain  # Optional
+```
+
+**Example for Multi-Database Mode:**
+```ini
+MSSQL_MAINDB_SERVER=your_sql_server_address
+MSSQL_MAINDB_DATABASE=main_db_name
+MSSQL_MAINDB_AUTH_TYPE=ntlm
+MSSQL_MAINDB_DOMAIN=your_domain  # Optional
+```
+
+### Read-Only Mode
+
+To restrict database access to only SELECT queries (preventing INSERT, UPDATE, DELETE, etc.):
+
+1. Set `MSSQL_READ_ONLY=true` (or `MSSQL_<DBNAME>_READ_ONLY=true` for multi-database mode)
+2. Any write operations will be blocked with an appropriate error message
+
+**Example:**
+```ini
+MSSQL_READ_ONLY=true                # Single-database mode
+MSSQL_REPORTINGDB_READ_ONLY=true   # Multi-database mode
+```
+
 ### Configuration and Behavior Matrix
 
 | Launch Config         | Environment Setup         | Behavior                                          |
@@ -100,6 +147,8 @@ In multi-database mode, when no `dbKey` is specified in the request, the server 
 - **HTTP API**: For local testing using Express
 - **Enhanced Validation**: Uses Zod for robust input validation with clear error messages
 - **Security Features**: Parameterized queries and SQL injection protection
+- **Windows Authentication**: Support for NTLM authentication using Windows credentials
+- **Read-Only Mode**: Option to restrict database access to SELECT queries only
 
 ## Installation
 
@@ -113,7 +162,7 @@ In multi-database mode, when no `dbKey` is specified in the request, the server 
 1. **Clone the Repository**
 
    ```bash
-   git clone https://github.com/mihai-dulgheru/mssql-mcp-node.git
+   git clone https://github.com/YOUR_USERNAME/mssql-mcp-node.git
    cd mssql-mcp-node
    ```
 
@@ -364,6 +413,8 @@ For VS Code 1.86.0 and newer, use either single or multi-database configuration:
         "MSSQL_PASSWORD": "your_password",
         "MSSQL_DATABASE": "your_database",
         "MSSQL_ENCRYPT": "true",
+        "MSSQL_AUTH_TYPE": "default",
+        "MSSQL_READ_ONLY": "false",
         "MSSQL_TRUST_SERVER_CERTIFICATE": "false"
       }
     }
@@ -387,6 +438,8 @@ For VS Code 1.86.0 and newer, use either single or multi-database configuration:
         "MSSQL_MAINDB_DATABASE": "main_database",
         "MSSQL_MAINDB_ENCRYPT": "true",
         "MSSQL_MAINDB_TRUST_SERVER_CERTIFICATE": "false",
+        "MSSQL_MAINDB_AUTH_TYPE": "default",
+        "MSSQL_MAINDB_READ_ONLY": "false",
 
         "MSSQL_REPORTINGDB_SERVER": "your_server_name",
         "MSSQL_REPORTINGDB_PORT": "1433",
@@ -394,7 +447,9 @@ For VS Code 1.86.0 and newer, use either single or multi-database configuration:
         "MSSQL_REPORTINGDB_PASSWORD": "your_password",
         "MSSQL_REPORTINGDB_DATABASE": "reporting_database",
         "MSSQL_REPORTINGDB_ENCRYPT": "true",
-        "MSSQL_REPORTINGDB_TRUST_SERVER_CERTIFICATE": "false"
+        "MSSQL_REPORTINGDB_TRUST_SERVER_CERTIFICATE": "false",
+        "MSSQL_REPORTINGDB_AUTH_TYPE": "default",
+        "MSSQL_REPORTINGDB_READ_ONLY": "true"
       }
     }
   }
