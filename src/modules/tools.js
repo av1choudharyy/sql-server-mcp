@@ -71,10 +71,9 @@ function listTools() {
 /**
  * Determines if a SQL query is safe to execute
  * @param {string} query - The SQL query to check
- * @param {boolean} readOnly - Whether we're in read-only mode
  * @returns {boolean} - Whether the query is considered safe
  */
-function isSafeQuery(query, readOnly = false) {
+function isSafeQuery(query) {
   const upperQuery = query.trim().toUpperCase();
   const unsafePatterns = [
     /\s*DROP\s+/i,
@@ -98,29 +97,6 @@ function isSafeQuery(query, readOnly = false) {
   for (const pattern of unsafePatterns) {
     if (pattern.test(upperQuery)) {
       return false;
-    }
-  }
-
-  // If in read-only mode, check for write operations
-  if (readOnly) {
-    const writePatterns = [
-      /^\s*INSERT\s+/i,
-      /^\s*UPDATE\s+/i,
-      /^\s*DELETE\s+/i,
-      /^\s*MERGE\s+/i,
-      /^\s*CREATE\s+/i,
-      /^\s*ALTER\s+/i,
-      /^\s*DROP\s+/i,
-      /^\s*TRUNCATE\s+/i,
-      /^\s*BULK\s+INSERT\s+/i,
-      /^\s*INTO\s+/i,
-      /\s+INTO\s+/i,
-    ];
-
-    for (const pattern of writePatterns) {
-      if (pattern.test(upperQuery)) {
-        return false;
-      }
     }
   }
 
@@ -163,17 +139,15 @@ async function executeSql(query, dbKey) {
     const { query: validQuery } = validSchema;
 
     // Validate query for safety
-    if (!isSafeQuery(validQuery, config.readOnly)) {
-      const errorMessage = config.readOnly
-        ? "Query contains write operations which are not allowed in read-only mode"
-        : "Query contains potentially unsafe operations and was blocked for security";
+    if (!isSafeQuery(validQuery)) {
       return {
         content: [
           {
             type: "text",
             text: JSON.stringify(
               {
-                error: errorMessage,
+                error:
+                  "Query contains potentially unsafe operations and was blocked for security",
               },
               null,
               2
@@ -408,12 +382,9 @@ async function listDatabases() {
         port: config.port || 1433,
         database: config.database,
         user: config.user,
-        authType: config.authentication?.type || "default",
-        readOnly: config.readOnly || false,
         options: {
           encrypt: config.options.encrypt,
           trustServerCertificate: config.options.trustServerCertificate,
-          trustedConnection: config.options.trustedConnection || false,
         },
       };
     }

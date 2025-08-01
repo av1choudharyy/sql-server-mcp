@@ -7,19 +7,13 @@ const { z } = require("zod");
 const dbConnectionSchema = z.object({
   server: z.string().min(1, { message: "Server name is required" }),
   port: z.number().optional(),
-  user: z.string().min(1, { message: "Username is required" }).optional(),
-  password: z.string().min(1, { message: "Password is required" }).optional(),
+  user: z.string().min(1, { message: "Username is required" }),
+  password: z.string().min(1, { message: "Password is required" }),
   database: z.string().min(1, { message: "Database name is required" }),
-  domain: z.string().optional(),
-  authentication: z.object({
-    type: z.enum(["default", "ntlm"]).default("default"),
-  }).optional().default({ type: "default" }),
   options: z.object({
     encrypt: z.boolean(),
     trustServerCertificate: z.boolean(),
-    trustedConnection: z.boolean().optional(),
   }),
-  readOnly: z.boolean().optional().default(false),
   connectionTimeout: z.number().optional().default(30000),
   requestTimeout: z.number().optional().default(30000),
   pool: z
@@ -34,15 +28,6 @@ const dbConnectionSchema = z.object({
       min: 0,
       idleTimeoutMillis: 30000,
     }),
-}).refine((data) => {
-  // If using Windows authentication, user and password should not be provided
-  if (data.authentication?.type === "ntlm") {
-    return !data.user && !data.password;
-  }
-  // If using default authentication, user and password are required
-  return data.user && data.password;
-}, {
-  message: "For Windows authentication (ntlm), do not provide user/password. For default authentication, user and password are required.",
 });
 
 /**
@@ -96,24 +81,19 @@ function detectConfigMode() {
  * @returns {Object} Validated configuration object
  */
 function loadSingleDatabaseConfig() {
-  const authType = process.env.MSSQL_AUTH_TYPE || "default";
-  const isWindowsAuth = authType.toLowerCase() === "ntlm";
-  
   const config = {
     server: process.env.MSSQL_SERVER || "localhost",
     port: process.env.MSSQL_PORT
       ? parseInt(process.env.MSSQL_PORT, 10)
       : undefined,
+    user: process.env.MSSQL_USER,
+    password: process.env.MSSQL_PASSWORD,
     database: process.env.MSSQL_DATABASE,
-    authentication: {
-      type: authType.toLowerCase(),
-    },
     options: {
       encrypt: process.env.MSSQL_ENCRYPT === "true",
       trustServerCertificate:
         process.env.MSSQL_TRUST_SERVER_CERTIFICATE !== "false",
     },
-    readOnly: process.env.MSSQL_READ_ONLY === "true",
     connectionTimeout: 30000,
     requestTimeout: 30000,
     pool: {
@@ -123,20 +103,9 @@ function loadSingleDatabaseConfig() {
     },
   };
 
-  // Add auth-specific properties
-  if (isWindowsAuth) {
-    config.options.trustedConnection = true;
-    if (process.env.MSSQL_DOMAIN) {
-      config.domain = process.env.MSSQL_DOMAIN;
-    }
-  } else {
-    config.user = process.env.MSSQL_USER;
-    config.password = process.env.MSSQL_PASSWORD;
-  }
-
-  if (!config.database) {
+  if (!config.user || !config.password || !config.database) {
     throw new Error(
-      "[config] Missing required database name. Please set MSSQL_DATABASE."
+      "[config] Missing required database credentials. Please set MSSQL_USER, MSSQL_PASSWORD, and MSSQL_DATABASE."
     );
   }
 
@@ -166,8 +135,9 @@ function loadMultiDatabaseConfigs() {
         const port = process.env[`${prefix}PORT`]
           ? parseInt(process.env[`${prefix}PORT`], 10)
           : undefined;
-        const authType = process.env[`${prefix}AUTH_TYPE`] || process.env.MSSQL_AUTH_TYPE || "default";
-        const isWindowsAuth = authType.toLowerCase() === "ntlm";
+        const user = process.env[`${prefix}USER`] || process.env.MSSQL_USER;
+        const password =
+          process.env[`${prefix}PASSWORD`] || process.env.MSSQL_PASSWORD;
         const database = value;
         const encrypt =
           (process.env[`${prefix}ENCRYPT`] || process.env.MSSQL_ENCRYPT) ===
@@ -175,56 +145,33 @@ function loadMultiDatabaseConfigs() {
         const trustServerCertificate =
           (process.env[`${prefix}TRUST_SERVER_CERTIFICATE`] ||
             process.env.MSSQL_TRUST_SERVER_CERTIFICATE) !== "false";
-        const readOnly = 
-          (process.env[`${prefix}READ_ONLY`] || process.env.MSSQL_READ_ONLY) === "true";
 
-        const config = {
-          server,
-          database,
-          authentication: {
-            type: authType.toLowerCase(),
-          },
-          options: {
-            encrypt,
-            trustServerCertificate,
-          },
-          readOnly,
-          connectionTimeout: 30000,
-          requestTimeout: 30000,
-          pool: {
-            max: 10,
-            min: 0,
-            idleTimeoutMillis: 30000,
-          },
-        };
+        if (user && password && database) {
+          const config = {
+            server,
+            user,
+            password,
+            database,
+            options: {
+              encrypt,
+              trustServerCertificate,
+            },
+            connectionTimeout: 30000,
+            requestTimeout: 30000,
+            pool: {
+              max: 10,
+              min: 0,
+              idleTimeoutMillis: 30000,
+            },
+          };
 
-        // Add auth-specific properties
-        if (isWindowsAuth) {
-          config.options.trustedConnection = true;
-          const domain = process.env[`${prefix}DOMAIN`] || process.env.MSSQL_DOMAIN;
-          if (domain) {
-            config.domain = domain;
+          if (port) {
+            config.port = port;
           }
-        } else {
-          config.user = process.env[`${prefix}USER`] || process.env.MSSQL_USER;
-          config.password = process.env[`${prefix}PASSWORD`] || process.env.MSSQL_PASSWORD;
-        }
-
-        if (port) {
-          config.port = port;
-        }
-        
-        if (database) {
-          try {
-            dbConfigs[dbKey] = validate(dbConnectionSchema, config);
-          } catch (validationError) {
-            errors.push(
-              `[config] Invalid configuration for database ${dbKey}: ${validationError.message}`
-            );
-          }
+          dbConfigs[dbKey] = validate(dbConnectionSchema, config);
         } else {
           errors.push(
-            `[config] Incomplete configuration for database ${dbKey}. Missing database name.`
+            `[config] Incomplete configuration for database ${dbKey}. Missing user, password, or database name.`
           );
         }
       } catch (error) {
